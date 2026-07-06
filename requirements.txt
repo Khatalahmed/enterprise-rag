@@ -11,6 +11,11 @@ nemoguardrails
 portkey-ai
 langchain-openai
 
+# --- Evaluation (RAGAS) ---
+ragas
+langchain-google-vertexai   # shim target for ragas' vertexai import
+
+
 # --- Embeddings: primary (Gemini) + fallback (local) ---
 google-generativeai
 langchain-google-genai
