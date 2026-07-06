@@ -19,4 +19,6 @@ __pycache__/
 
 # OS junk
 Thumbs.db
-.DS_Store
+.DS_Stores
+
+evals/enriched_dataset.json
