@@ -1,0 +1,22 @@
+# Secrets — NEVER commit
+.env
+
+# Virtual environment (500MB, recreatable)
+.venv/
+
+# Generated ingestion output
+processed_data/
+
+# Logfire local credentials
+.logfire/
+
+# Python bytecode
+__pycache__/
+*.pyc
+
+# FlashRank / model caches
+/tmp/
+
+# OS junk
+Thumbs.db
+.DS_Store

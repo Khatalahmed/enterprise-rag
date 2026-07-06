@@ -1,0 +1,39 @@
+# --- API / app framework ---
+fastapi
+uvicorn
+python-dotenv
+pydantic
+flashrank
+nemoguardrails
+
+
+# --- LLM Gateway ---
+portkey-ai
+langchain-openai
+
+# --- Embeddings: primary (Gemini) + fallback (local) ---
+google-generativeai
+langchain-google-genai
+sentence-transformers
+
+# --- LLM + agent orchestration ---
+langchain-groq
+langgraph
+
+# --- Vector database ---
+qdrant-client
+
+# --- Document parsing (the smart parser's tools) ---
+pypdf
+pdfplumber
+beautifulsoup4
+python-docx
+python-pptx
+unstructured
+
+# --- Observability ---
+logfire
+
+# --- UI ---
+streamlit
+requests
