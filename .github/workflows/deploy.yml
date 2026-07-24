@@ -1,0 +1,70 @@
+# ============================================================
+# CI/CD — build the image, push to Artifact Registry, deploy
+# to Cloud Run. Triggers on every push to main.
+# ============================================================
+# WHAT:  GitHub Actions workflow (GCP flavor of the workshop's
+#        cd.yml): checkout -> auth as github-deployer SA ->
+#        docker build -> push :<git-sha> -> gcloud run deploy.
+# WHY:   Manual deploys don't scale and can't be audited. This
+#        makes `git push` the only deploy command, and every
+#        image tag traces back to an exact commit.
+# NOTE:  `gcloud run deploy --image=...` updates ONLY the image;
+#        env vars, secrets, memory/cpu set at first deploy are
+#        preserved on the service.
+# ============================================================
+
+name: Deploy to Cloud Run
+
+on:
+  push:
+    branches: [main]
+
+env:
+  PROJECT_ID: project-835b1c21-09b6-4aa1-86e
+  REGION: asia-south1
+  SERVICE: rag-krish
+  IMAGE: asia-south1-docker.pkg.dev/project-835b1c21-09b6-4aa1-86e/rag-krish-repo/rag-krish
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    # Keyless auth (Workload Identity Federation): the job requests a
+    # short-lived OIDC token from GitHub (id-token: write) and trades
+    # it for GCP credentials. No downloadable key exists anywhere —
+    # GCP's org policy blocks SA key creation on this project anyway.
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Impersonate github-deployer via the github-pool OIDC provider
+      # (provider is restricted to this repo by attribute-condition)
+      - name: Authenticate to GCP
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/88751882426/locations/global/workloadIdentityPools/github-pool/providers/github-provider
+          service_account: github-deployer@project-835b1c21-09b6-4aa1-86e.iam.gserviceaccount.com
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker asia-south1-docker.pkg.dev --quiet
+
+      # Tag = short git SHA: every image is traceable to a commit,
+      # and rollback = redeploy an older SHA tag.
+      - name: Build image
+        run: docker build -t "$IMAGE:${GITHUB_SHA::7}" .
+
+      - name: Push image
+        run: docker push "$IMAGE:${GITHUB_SHA::7}"
+
+      - name: Deploy to Cloud Run
+        run: gcloud run deploy "$SERVICE" --image="$IMAGE:${GITHUB_SHA::7}" --region="$REGION" --quiet
+
+      - name: Show service URL
+        run: gcloud run services describe "$SERVICE" --region="$REGION" --format="value(status.url)"
