@@ -35,6 +35,8 @@ beautifulsoup4
 python-docx
 python-pptx
 unstructured
+PyMuPDF                # render PDF pages to images for multimodal OCR (pure-Python, no GPU)
+rapidocr-onnxruntime   # local ONNX OCR engine for image text (no API key, no GPU, CPU-only)
 
 # --- Observability ---
 logfire

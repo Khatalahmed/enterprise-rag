@@ -136,6 +136,18 @@ def process_file(file_path: str, filename: str, source_type: str):
 
             # 3. CHUNK
             chunks = chunk_text(full_text)
+
+            # 3b. MULTIMODAL: OCR sparse/image pages (slides, scans) and add
+            # their recovered text as extra chunks. Only PDFs; text-heavy
+            # pages are skipped inside ocr_sparse_pages, so this is cheap
+            # for normal documents and only works on image-bearing ones.
+            if ext == "pdf":
+                from app.injection.ocr_pipeline import ocr_sparse_pages
+                ocr_blocks = ocr_sparse_pages(file_path, filename)
+                if ocr_blocks:
+                    chunks.extend(ocr_blocks)
+                    logfire.info(f"Added {len(ocr_blocks)} OCR chunk(s) from images in {filename}.")
+
             if not chunks:
                 return
 
