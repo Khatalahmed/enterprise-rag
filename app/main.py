@@ -63,15 +63,31 @@ from dotenv import load_dotenv
 load_dotenv()
 logfire.configure(service_name="enterprise-rag-api", send_to_logfire="if-token-present")
 # Now safe to import the agent + guardrails (their imports emit spans)
-from fastapi import FastAPI, Response
+from fastapi import FastAPI, Response, Depends, HTTPException, Security
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel
 from typing import Optional
 
+from app.config import settings
 from app.agents.graph import rag_agent
 from app.guardrails.rails import initialize_rails, guard
 
 
 app = FastAPI(title="Enterprise Agentic RAG API")
+
+# --- API-KEY GATE (GATE 0, before guardrails) ---
+# Bearer-token check on the sensitive routes. auto_error=False so a
+# MISSING header reaches our code (-> clean 401) instead of FastAPI's
+# default 403, and so Swagger still loads without a token.
+_bearer = HTTPBearer(auto_error=False)
+
+
+def require_api_key(credentials: HTTPAuthorizationCredentials = Security(_bearer)):
+    """Dependency: enforce RAG_API_KEY when it is set; no-op when unset."""
+    if not settings.RAG_API_KEY:
+        return  # open mode (local dev) — warned loudly at startup
+    if credentials is None or credentials.credentials != settings.RAG_API_KEY:
+        raise HTTPException(status_code=401, detail="Invalid or missing API key")
 
 
 @app.on_event("startup")
@@ -79,6 +95,10 @@ def _startup():
     # Build the NeMo rails ONCE when the server boots (expensive:
     # loads FastEmbed + compiles Colang). Reused for every request.
     initialize_rails()
+    if settings.RAG_API_KEY:
+        logfire.info("API auth ENABLED: /query and /graph require the bearer token.")
+    else:
+        logfire.warning("RAG_API_KEY not set — /query is OPEN to anyone. Set it in production!")
 
 
 class QueryRequest(BaseModel):
@@ -93,7 +113,7 @@ def home():
     return {"message": "Enterprise LangGraph RAG API is live."}
 
 
-@app.get("/graph")
+@app.get("/graph", dependencies=[Depends(require_api_key)])
 def get_graph_image():
     """Draw the agent's workflow as a PNG (LangGraph draws its own wiring)."""
     try:
@@ -103,7 +123,7 @@ def get_graph_image():
         return {"error": f"Could not generate graph image: {e}"}
 
 
-@app.post("/query")
+@app.post("/query", dependencies=[Depends(require_api_key)])
 def query(request: QueryRequest):
     """Run ONE chat turn: guardrails gate, then the agent graph, with memory."""
     q = request.q

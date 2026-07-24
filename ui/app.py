@@ -152,8 +152,12 @@ if prompt:
             try:
                 base_url = os.getenv("BACKEND_URL", "http://localhost:8000")
                 payload = {"q": prompt, "thread_id": st.session_state.session_id}
+                # Same-container auth: backend requires the bearer token
+                # when RAG_API_KEY is set (both processes see the env var).
+                api_key = os.getenv("RAG_API_KEY")
+                headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
                 start = time.time()
-                resp = requests.post(f"{base_url}/query", json=payload, timeout=60)
+                resp = requests.post(f"{base_url}/query", json=payload, headers=headers, timeout=60)
                 elapsed = time.time() - start
                 data = resp.json()
                 for step in data.get("thought_process", []):

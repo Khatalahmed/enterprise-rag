@@ -43,6 +43,11 @@ class Settings:
     # newer Portkey blocks inline config -> reference SAVED config by id
     PORTKEY_CONFIG = os.getenv("PORTKEY_CONFIG")  # pc-...
 
+    # --- API AUTH ---
+    # Bearer token protecting /query and /graph. Unset -> routes are
+    # OPEN (local dev convenience); set in production (Secret Manager).
+    RAG_API_KEY = os.getenv("RAG_API_KEY")
+
 
 # single shared instance — import this everywhere
 settings = Settings()
