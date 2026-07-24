@@ -1,0 +1,6 @@
+# Keep GitHub's language stats honest: the ingestion corpus
+# (scraped K8s docs in html/pdf/docx/pptx) outweighs the Python
+# code by bytes, so without this the repo shows as "HTML".
+data/** linguist-vendored
+processed_data/** linguist-vendored
+topics/** linguist-documentation
