@@ -32,25 +32,24 @@
 
 ## 🏗️ Architecture
 
-```
-                              GCP Cloud Run (scale-to-zero, HTTPS)
-                                          |
-   User --> FastAPI /query --> [ GUARDRAILS ]  NeMo Colang + identity lock   (Gate 1)
-                                          |   off-topic / jailbreak -> blocked before spending tokens
-                                          v
-                              [ PLANNER ]  intent: conversational vs technical
-                                    |                    |
-                          conversational            technical
-                                    |                    v
-                                    |          [ RETRIEVER ]  Qdrant search (15)
-                                    |                        -> FlashRank rerank (5)
-                                    |                        -> [Source: file] citations
-                                    v                    v
-                              [ RESPONDER ]  answer grounded in retrieved chunks
-                                          |
-                              [ LLM GATEWAY ]  Portkey — fallback · cache · retry
-                                          |
-                              all traced by Pydantic Logfire
+```mermaid
+flowchart TD
+    U([🧑 User query]) --> G
+
+    subgraph CR[☁️ GCP Cloud Run · scale-to-zero · HTTPS]
+        direction TB
+        G{🛡️ Guardrails<br/>NeMo Colang + identity lock}
+        G -->|jailbreak / off-topic| X[🚫 Blocked<br/>no tokens spent]
+        G -->|clean| P{🧭 Planner<br/>conversational or technical?}
+        P -->|conversational| R[✍️ Responder]
+        P -->|technical| RT[🔎 Retriever<br/>Qdrant search 15 → FlashRank rerank 5<br/>+ source citations]
+        RT --> R
+        R --> GW[🔀 LLM Gateway · Portkey<br/>fallback · cache · retry]
+    end
+
+    GW --> A([💬 Answer + citations])
+
+    CR -.->|every step traced| L[(📊 Logfire<br/>spans · traces · waterfall)]
 ```
 
 ---
@@ -143,9 +142,13 @@ Dockerfile                # slim image (uv, runtime-only deps)
 
 ## 🧰 Stack
 
-`LangGraph` · `Qdrant` · `FlashRank` · `Gemini embeddings` · `Groq (Llama-3.3-70B)` · `Portkey` ·
-`NeMo Guardrails` · `RAGAS` · `RapidOCR` · `FastAPI` · `Streamlit` · `Pydantic Logfire` ·
-`Docker` + `uv` · `GCP Cloud Run` · `Artifact Registry` · `Secret Manager` · `GitHub Actions (WIF)`
+| Category | Technologies |
+|---|---|
+| 🧠 **Retrieval & LLM** | LangGraph · Qdrant · FlashRank · Gemini embeddings · Groq (Llama-3.3-70B) |
+| 🛡️ **Safety & Eval** | NeMo Guardrails · Portkey gateway · RAGAS · LLM-as-judge |
+| 🖼️ **Multimodal** | PyMuPDF · RapidOCR (local ONNX) |
+| 🌐 **Serving** | FastAPI · Streamlit · Pydantic Logfire |
+| 🚀 **Infra & CI/CD** | Docker + uv · GCP Cloud Run · Artifact Registry · Secret Manager · GitHub Actions (WIF) |
 
 <div align="center">
 
