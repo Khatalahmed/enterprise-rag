@@ -61,8 +61,7 @@ import logfire
 from dotenv import load_dotenv
 
 load_dotenv()
-logfire.configure(service_name="enterprise-rag-api")
-
+logfire.configure(service_name="enterprise-rag-api", send_to_logfire="if-token-present")
 # Now safe to import the agent + guardrails (their imports emit spans)
 from fastapi import FastAPI, Response
 from pydantic import BaseModel
