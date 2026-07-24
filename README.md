@@ -1,180 +1,156 @@
-\# Enterprise-Grade Production RAG (Kubernetes Assistant)
+<div align="center">
 
+# 🧠 Enterprise Agentic RAG — Kubernetes Assistant
 
+**A production-grade RAG system that stays accurate in a high-noise corpus — and actually ships.**
 
-A production-style Retrieval-Augmented Generation system that answers
+*Agentic retrieval · guardrails · LLM gateway · RAGAS evals · multimodal OCR — live on GCP Cloud Run with keyless CI/CD.*
 
-Kubernetes questions accurately even in a high-noise document corpus
+![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
+![LangGraph](https://img.shields.io/badge/Agent-LangGraph-1C3C3C)
+![Qdrant](https://img.shields.io/badge/Vectors-Qdrant-DC244C)
+![FastAPI](https://img.shields.io/badge/API-FastAPI-009688?logo=fastapi&logoColor=white)
+![Cloud Run](https://img.shields.io/badge/Deployed-GCP_Cloud_Run-4285F4?logo=googlecloud&logoColor=white)
+![CI/CD](https://img.shields.io/badge/CI%2FCD-GitHub_Actions_(keyless_WIF)-2088FF?logo=githubactions&logoColor=white)
+![Evals](https://img.shields.io/badge/Evals-RAGAS-2E7D32)
 
-(\~40% irrelevant data). Built by hand, layer by layer, from the Krish Naik
+**🔗 Live demo:** `https://rag-krish-88751882426.asia-south1.run.app`
+<sub>(scales to zero — the first request may cold-start ~30s)</sub>
 
-8-hour marathon workshop.
+</div>
 
+---
 
+## 🎯 The one idea
 
-\## Architecture
+> A demo RAG that works on clean data is easy. A **production** RAG must survive a **noisy corpus**
+> (~40% irrelevant docs), **stay on-topic** under adversarial prompts, **not go down** when a provider
+> rate-limits, and **prove** its own quality. This project builds each of those defenses as a
+> distinct layer — then containerizes it and ships it to the cloud with push-to-deploy CI/CD.
 
+---
 
-
-```
-
-User → \[Guardrails] → \[Agent: planner → retriever → responder] → \[LLM Gateway] → response
-
-&#x20;           ↑                     ↑                                    ↑
-
-&#x20;     NeMo + identity        LangGraph + memory                Portkey (fallback/cache)
-
-&#x20;                       all traced by Pydantic Logfire
-
-```
-
-
-
-\## Stack
-
-
-
-| Layer | Technology |
-
-|-------|-----------|
-
-| Ingestion | Smart parser (PyPDF/pdfplumber, BeautifulSoup, python-docx/pptx), paragraph chunker |
-
-| Embeddings | Gemini embedding-001 (3072-dim) → sentence-transformers fallback (768-dim) |
-
-| Vector DB | Qdrant Cloud (cosine) |
-
-| Retrieval | Two-stage: bi-encoder search (15) → FlashRank cross-encoder rerank (5) |
-
-| Agent | LangGraph (planner → retriever → responder) + MemorySaver |
-
-| LLM | Groq llama-3.3-70b (via gateway) |
-
-| Guardrails | NeMo (Colang) + system-prompt identity lock |
-
-| Gateway | Portkey (fallback, cache, retry, cost tracking) |
-
-| Observability | Pydantic Logfire (spans/traces) |
-
-| API / UI | FastAPI + Streamlit |
-
-
-
-\## Project layout
-
-
+## 🏗️ Architecture
 
 ```
-
-app/
-
-├── config.py              # central settings (secrets from .env)
-
-├── injection/             # ingestion pipeline
-
-│   ├── loaders/           # html, office, pdf, text parsers
-
-│   ├── chunking/          # paragraph splitter
-
-│   └── processor.py       # orchestrator + CLI
-
-├── services/retrieval/    # embeddings, qdrant search, reranker
-
-├── agents/                # state, nodes (planner/retriever/responder), graph
-
-├── guardrails/            # NeMo colang rules + engine
-
-├── gateway/               # Portkey client
-
-└── main.py                # FastAPI backend
-
-ui/app.py                  # Streamlit chat UI
-
-data/                      # true\_data (K8s) + noisy\_data
-
+                              GCP Cloud Run (scale-to-zero, HTTPS)
+                                          |
+   User --> FastAPI /query --> [ GUARDRAILS ]  NeMo Colang + identity lock   (Gate 1)
+                                          |   off-topic / jailbreak -> blocked before spending tokens
+                                          v
+                              [ PLANNER ]  intent: conversational vs technical
+                                    |                    |
+                          conversational            technical
+                                    |                    v
+                                    |          [ RETRIEVER ]  Qdrant search (15)
+                                    |                        -> FlashRank rerank (5)
+                                    |                        -> [Source: file] citations
+                                    v                    v
+                              [ RESPONDER ]  answer grounded in retrieved chunks
+                                          |
+                              [ LLM GATEWAY ]  Portkey — fallback · cache · retry
+                                          |
+                              all traced by Pydantic Logfire
 ```
 
+---
 
+## 🧩 What's inside (built layer by layer)
 
-\## Run it
+| Layer | Tech | The point |
+|---|---|---|
+| 🧭 **Agentic orchestration** | LangGraph (planner → retriever → responder) + memory | routes conversational vs technical — no tokens wasted retrieving for "hi" |
+| 🔎 **Two-stage retrieval** | Qdrant (bi-encoder, 15) → **FlashRank** rerank (5) | precision on top of recall — survives the ~40% noise |
+| 📄 **Source citations** | payload-tracked `[Source: filename]` | every answer cites the file it came from |
+| 🛡️ **Guardrails** | NeMo Colang (Gate 1) + system-prompt identity lock (Gate 2) | blocks off-topic / jailbreaks *before* the LLM runs |
+| 🔀 **LLM gateway** | Portkey (fallback · cache · retry on 429/503) | one provider rate-limiting doesn't take the system down |
+| 🖼️ **Multimodal OCR** | PyMuPDF + **RapidOCR** (local, ONNX, CPU) | text locked inside slide/scan images becomes searchable |
+| 📊 **Evaluation** | **RAGAS** (faithfulness / context recall / precision) + LLM-judge | measures quality instead of hoping |
+| 🔭 **Observability** | Pydantic Logfire spans / traces / waterfall | see exactly which path each request took |
+| 🔐 **Auth** | bearer-token gate on `/query` | the backend isn't open to the world |
 
+---
 
+## 🚀 Production story (the part most RAG demos skip)
 
+- **Containerized** with a slim image — `python:3.11-slim` + **uv** installer, runtime-only deps
+  (dropped torch/CUDA ~5 GB → **build time 12 min → 83 s**)
+- **Deployed to GCP Cloud Run** — serverless, **scales to zero** (₹0 idle), secrets in Secret Manager
+- **Keyless CI/CD** — GitHub Actions builds, pushes to Artifact Registry, and deploys on every push
+  to `main`, authenticating via **Workload Identity Federation** — *no service-account key stored anywhere*
+- **Self-maintaining** — a Cloud Scheduler job pings the vector DB every 2 days so the free-tier
+  cluster never goes dormant before a demo
+
+> **git push = deploy.** The manual-deploy phase lasted about three hours before CI/CD took over.
+
+---
+
+## 🧪 Battle-tested (real failures fixed along the way)
+
+- **Dormant free-tier Qdrant** returned a bare `404` while the console showed "Healthy" → root-caused
+  to idle-suspension; added the keep-alive pinger
+- **Multimodal provider walls:** Gemini Vision (free-trial billing ≠ paid tier) and Groq (no vision
+  model) → pivoted to **local RapidOCR** — zero keys, zero cost, serving container untouched
+- **Google disabled unrestricted API keys** (2026-06-19) → fixed via key API-target restrictions
+
+---
+
+## ▶️ Run it
+
+**Local (Docker — closest to production):**
+```bash
+docker build -t rag-krish .
+docker run --rm -p 8501:8501 --env-file .env rag-krish
+#  UI -> http://localhost:8501    ·    API docs -> http://localhost:8000/docs
 ```
 
-\# 1. Environment
-
-uv venv --python 3.11
-
-.venv\\Scripts\\activate
-
+**Local (dev):**
+```bash
 uv pip install -r requirements.txt
-
-
-
-\# 2. Secrets — create .env with:
-
-\#    GEMINI\_API\_KEY, QDRANT\_URL, QDRANT\_API\_KEY,
-
-\#    GROQ\_API\_KEY, PORTKEY\_API\_KEY, PORTKEY\_CONFIG
-
-
-
-\# 3. Ingest documents
-
-python -m app.injection.processor data\\true\_data
-
-python -m app.injection.processor data\\noisy\_sample\_10 noisy
-
-
-
-\# 4. Run backend (terminal 1)
-
-uvicorn app.main:app --reload --port 8000
-
-
-
-\# 5. Run UI (terminal 2)
-
-streamlit run ui\\app.py
-
+uvicorn app.main:app --reload            # backend
+streamlit run ui/app.py                  # chat UI
 ```
 
+**Ingest documents (with multimodal OCR):**
+```bash
+python -m app.injection.processor data --wipe
+```
 
+**Evaluate:**
+```bash
+python -m evals.run_eval                 # RAGAS + LLM-judge over the golden set
+```
 
-\## Key concepts demonstrated
+---
 
+## 📁 Project layout
 
+```
+app/
+├── injection/            # ingestion: loaders/ · chunking/ · processor.py · vision.py · ocr_pipeline.py
+├── services/retrieval/   # embeddings · qdrant search · FlashRank reranker
+├── agents/               # state · nodes (planner/retriever/responder) · graph
+├── guardrails/           # NeMo colang rules + engine
+├── gateway/              # Portkey client
+└── main.py               # FastAPI backend (+ bearer auth)
+ui/app.py                 # Streamlit chat UI (citations, security demo, live stats)
+evals/                    # golden dataset + RAGAS + LLM-judge harness
+.github/workflows/        # keyless CI/CD -> Cloud Run
+Dockerfile                # slim image (uv, runtime-only deps)
+```
 
-\- \*\*Smart parsing\*\* — one loader per file type, unified text output
+---
 
-\- \*\*Chunking\*\* — paragraph-based, with hard-split fallback for oversized paragraphs
+## 🧰 Stack
 
-\- \*\*Embedding fallback\*\* — Gemini primary, local model when rate-limited (never mix dimensions)
+`LangGraph` · `Qdrant` · `FlashRank` · `Gemini embeddings` · `Groq (Llama-3.3-70B)` · `Portkey` ·
+`NeMo Guardrails` · `RAGAS` · `RapidOCR` · `FastAPI` · `Streamlit` · `Pydantic Logfire` ·
+`Docker` + `uv` · `GCP Cloud Run` · `Artifact Registry` · `Secret Manager` · `GitHub Actions (WIF)`
 
-\- \*\*Two-stage retrieval\*\* — bi-encoder (fast, wide) + cross-encoder (precise, narrow)
+<div align="center">
 
-\- \*\*Agentic routing\*\* — LLM decides conversational vs technical path
+---
 
-\- \*\*Memory\*\* — MemorySaver + thread\_id persists conversation across turns
+*Built by hand, layer by layer — from ingestion to a deployed, auto-deploying, evaluated, multimodal RAG.*
 
-\- \*\*Defense-in-depth security\*\* — NeMo guardrails (Gate 1) + identity lock (Gate 2)
-
-\- \*\*LLM gateway\*\* — fallback, caching, retry, per-request cost/latency tracking
-
-\- \*\*Observability\*\* — every step a Logfire span; span → trace → waterfall
-
-
-
-\## Deferred (Part 2)
-
-
-
-\- Evaluations (RAGAS)
-
-\- AWS deployment (ECS + Fargate, CI/CD)
-
-\- Production swaps: Jina embeddings + reranker, S3 for processed data
-
-\- Multimodal ingestion (OCR + layout detection)
-
+</div>
