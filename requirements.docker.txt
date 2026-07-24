@@ -1,0 +1,36 @@
+# ============================================================
+# requirements.docker.txt — RUNTIME deps only (what the
+# container actually imports). Full dev set (evals, ingestion,
+# local fallback embeddings) stays in requirements.txt.
+# ============================================================
+
+# --- API / app framework ---
+fastapi
+uvicorn
+python-dotenv
+pydantic
+flashrank
+nemoguardrails
+
+# --- LLM Gateway ---
+portkey-ai
+langchain-openai
+
+# --- Embeddings: Gemini only (the 768-dim local fallback can't
+#     query the 3072-dim collection anyway — dev-only safety net) ---
+google-generativeai
+langchain-google-genai
+
+# --- LLM + agent orchestration ---
+langchain-groq
+langgraph
+
+# --- Vector database ---
+qdrant-client
+
+# --- Observability ---
+logfire
+
+# --- UI ---
+streamlit
+requests

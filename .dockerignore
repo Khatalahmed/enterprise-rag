@@ -1,0 +1,14 @@
+.venv/
+data/
+processed_data/
+evals/
+.git/
+.gitignore
+.logfire/
+__pycache__/
+*.pyc
+.env
+requirements.lock.txt
+README.md
+useful_commands.md
+marathon_ref/
